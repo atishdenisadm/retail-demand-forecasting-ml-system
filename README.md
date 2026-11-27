@@ -46,3 +46,52 @@ An end-to-end, batch-oriented production machine learning system for forecasting
 │   └── evaluate.py                # Plot generation & evaluation
 ├── README.md
 └── requirements.txt               # Pinned dependencies
+```
+
+---
+
+## 1. Environment Setup
+
+Use Python 3.10+ inside an isolated virtual environment:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate  # On Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+## 2. Run the Training & Evaluation Pipeline
+
+Execute the scripts in order to reproduce the temporal splits, trained model artifact, and evaluation plots:
+
+```bash
+# 1. Clean data and create leak-free temporal splits
+python src/data_pipeline.py
+
+# 2. Train baseline & XGBoost pipelines and export the champion model
+python src/train.py
+
+# 3. Generate Actual vs. Predicted and Feature Importance plots
+python src/evaluate.py
+```
+
+## 3. Run Production Batch Inference
+
+Score unseen future data and log empirical throughput:
+
+```bash
+python serving/predict_batch.py \
+  --input data/test.csv \
+  --output data/predictions.csv \
+  --model artifacts/production_model.joblib
+```
+
+Predictions are clipped at `0` to enforce physical retail constraints and exported alongside `Store_ID`, `Product_ID`, and `Date`.
+
+---
+
+## Operational Monitoring & Fallback Strategy
+
+* **Feature Drift:** Monitor Population Stability Index (PSI) on `Returns`, `Inventory_Level`, `Competitor_Price`, and `Customer_Footfall`; trigger automated retraining if **PSI > 0.2**.
+* **System Alerts:** Trigger alerts if batch throughput drops below **1,000 records/second** or `NaN` predictions exceed **0.1%**.
+* **Fallback Logic:** On artifact corruption or schema failure, gracefully degrade to a **T-7 seasonal heuristic** (prior week's actual `Units_Sold` per store-product pair).
